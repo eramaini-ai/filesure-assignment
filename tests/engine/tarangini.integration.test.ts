@@ -19,12 +19,13 @@ describe('Tarangini Packaging Private Limited — Full Dataset Integration', () 
     expect(analysis.stats.missingAnnualReturnYears).toBe(6);
   });
 
-  it('normalizes financial years accurately into canonical INR', () => {
+  it('normalizes financial years accurately into canonical INR and margins', () => {
     const byFy = new Map(analysis.financialYears.map((f) => [f.fy, f]));
     expect(analysis.financialYears).toHaveLength(9); // 2016-17 through 2024-25
 
     expect(byFy.get('2016-17')?.revenueInr).toBe(1_840_000);
     expect(byFy.get('2016-17')?.profitInr).toBe(-310_000);
+    expect(byFy.get('2016-17')?.marginPct).toBeCloseTo(-16.85, 2);
 
     expect(byFy.get('2017-18')?.revenueInr).toBe(9_640_000);
     expect(byFy.get('2017-18')?.profitInr).toBe(410_000);
@@ -47,7 +48,7 @@ describe('Tarangini Packaging Private Limited — Full Dataset Integration', () 
     expect(fy2122.supersededFilings.map((s) => s.id)).toEqual(['S1166']);
     expect(fy2122.revenueInr).toBe(41_290_000);
     expect(fy2122.profitInr).toBe(2_980_000);
-    expect(byFy.get('2021-22')?.yoyRevenuePct).toBeNull(); // Previous FY 2020-21 missing
+    expect(fy2122.yoyRevenuePct).toBeNull(); // Previous FY 2020-21 missing
 
     // 2022-23 crores -> INR
     expect(byFy.get('2022-23')?.revenueInr).toBe(63_800_000);
@@ -61,24 +62,31 @@ describe('Tarangini Packaging Private Limited — Full Dataset Integration', () 
     expect(fy2324.profitInr).toBe(77_000);
     expect(fy2324.suspectedUnitCorrected?.revenueInr).toBe(89_100_000);
     expect(fy2324.suspectedUnitCorrected?.profitInr).toBe(7_700_000);
+    expect(fy2324.suspectedUnitCorrected?.yoyRevenuePct).toBeCloseTo(39.66, 1);
 
     // 2024-25
     expect(byFy.get('2024-25')?.revenueInr).toBe(112_460_000);
     expect(byFy.get('2024-25')?.profitInr).toBe(10_230_000);
+    expect(byFy.get('2024-25')?.marginPct).toBeCloseTo(9.1, 1);
   });
 
-  it('reconstructs board composition, capital, and loan chronology conflict', () => {
+  it('reconstructs board composition, capital, timeline, narrative phases, and loan conflict', () => {
     expect(analysis.incorporationDate).toBe('2016-07-11');
     expect(analysis.initialCapitalInr).toBe(100_000);
     expect(analysis.totalSharesAllotted).toBe(15_000);
     expect(analysis.kpis.totalRaisedInr).toBe(4_500_000);
     expect(analysis.kpis.totalEquityCapitalInr).toBe(4_600_000);
     expect(analysis.inferredDirectors).toEqual(['Meera Joshi', 'Farah Khan']);
+    expect(analysis.directorHistory).toHaveLength(4);
 
     expect(analysis.loans).toHaveLength(1);
     expect(analysis.loans[0].status).toBe('chronology_conflict');
     expect(analysis.loans[0].lender).toBe('Sample Bank');
     expect(analysis.loans[0].amountInr).toBe(12_000_000);
+
+    expect(analysis.timeline).toHaveLength(9);
+    expect(analysis.narrativePhases).toHaveLength(4);
+    expect(analysis.timeline.find((t) => t.fy === '2020-21')?.isMissingAccounts).toBe(true);
   });
 
   it('classifies anomalies across all four verification tiers', () => {

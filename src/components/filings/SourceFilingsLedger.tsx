@@ -109,6 +109,7 @@ export function SourceFilingsLedger({
               ['canonical', `Canonical (${analysis.stats.canonicalCount})`],
               ['deduplicated', `Deduplicated (${analysis.stats.deduplicatedCount})`],
               ['superseded', `Superseded (${analysis.stats.supersededCount})`],
+              ['flagged', `Flagged (${analysis.stats.flaggedCount})`],
             ] as ['all' | FilingStatus, string][]
           ).map(([val, label]) => (
             <button

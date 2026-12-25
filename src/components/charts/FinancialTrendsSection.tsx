@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertCircle, BarChart3, Eye } from 'lucide-react';
+import { formatCurrency, formatPct } from '../../engine/formatters';
 import type {
   CompanyStoryAnalysis,
   NormalizedFiling,
@@ -113,14 +114,20 @@ export function FinancialTrendsSection({
         </span>
       </div>
 
-      {previewUnitFix && flaggedFy && (
+      {previewUnitFix && flaggedFy?.suspectedUnitCorrected && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <div>
             <strong>Non-Destructive Hypothesis Preview Active:</strong> FY {flaggedFy.fy} (
-            {flaggedFy.canonicalFiling?.id}) is plotted at ₹8.91 Cr (₹891.00 L) revenue / ₹77.00 L
-            profit to test scale continuity (+39.7% YoY). The official source filing declares{' '}
-            <code>&quot;unit&quot;: &quot;lakhs&quot;</code> and remains unmodified.
+            {flaggedFy.canonicalFiling?.id}) is plotted at{' '}
+            {formatCurrency(flaggedFy.suspectedUnitCorrected.revenueInr, unitMode)} revenue /{' '}
+            {formatCurrency(flaggedFy.suspectedUnitCorrected.profitInr, unitMode)} profit
+            {flaggedFy.suspectedUnitCorrected.yoyRevenuePct !== null
+              ? ` (${formatPct(flaggedFy.suspectedUnitCorrected.yoyRevenuePct)} YoY)`
+              : ''}{' '}
+            to test scale continuity. The official source filing declares{' '}
+            <code>&quot;unit&quot;: &quot;{flaggedFy.canonicalFiling?.unit}&quot;</code> and
+            remains unmodified.
           </div>
         </div>
       )}

@@ -28,6 +28,18 @@ const TONE_STYLES: Record<NarrativePhase['tone'], { badge: string; border: strin
 
 export function ExecutiveSummaryCard({ analysis, unitMode }: ExecutiveSummaryCardProps) {
   const firstShares = analysis.totalSharesAllotted;
+  const founders = analysis.directorHistory
+    .filter((d) => d.action === 'incorporated')
+    .map((d) => d.name);
+  const boardChanges = analysis.directorHistory.filter(
+    (d) => d.action === 'joined' || d.action === 'left',
+  );
+  const allotmentFilings = analysis.allRecords.filter(
+    (r) => r.status === 'canonical' && r.form.toLowerCase() === 'share allotment',
+  );
+  const arYears = analysis.financialYears.filter((f) => f.shareholders !== null);
+  const firstAr = arYears[0];
+  const lastAr = arYears[arYears.length - 1];
 
   return (
     <section id="story" className="scroll-mt-24 space-y-4">
@@ -82,12 +94,24 @@ export function ExecutiveSummaryCard({ analysis, unitMode }: ExecutiveSummaryCar
               <div className="mt-0.5 text-slate-600">
                 {analysis.directorHistory.length > 0 ? (
                   <>
-                    Founded by Meera Joshi &amp; Arvind Rao; on{' '}
-                    <span className="font-medium text-slate-800">2 Dec 2020</span>, Arvind Rao
-                    exited &amp; Farah Khan joined
-                    <span className="block text-[11px] text-slate-500">
-                      (inferred current: {analysis.inferredDirectors.join(', ')})
-                    </span>
+                    {founders.length > 0 && <>Founded by {founders.join(' & ')}</>}
+                    {boardChanges.length > 0 && (
+                      <>
+                        {founders.length > 0 ? '; ' : ''}
+                        {boardChanges.map((ev, idx) => (
+                          <span key={`${ev.filingId}-${ev.name}`}>
+                            {idx > 0 ? ', ' : ''}
+                            on <span className="font-medium text-slate-800">{formatDateDisplay(ev.date)}</span>,{' '}
+                            {ev.name} {ev.action === 'left' ? 'exited' : 'joined'}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                    {analysis.inferredDirectors.length > 0 && (
+                      <span className="block text-[11px] text-slate-500">
+                        (inferred current: {analysis.inferredDirectors.join(', ')})
+                      </span>
+                    )}
                   </>
                 ) : (
                   'No director filings recorded.'
@@ -108,15 +132,28 @@ export function ExecutiveSummaryCard({ analysis, unitMode }: ExecutiveSummaryCar
                     <span className="font-semibold tabular-nums">
                       {formatCurrency(analysis.kpis.totalRaisedInr, unitMode)}
                     </span>{' '}
-                    (Feb 2019). Shareholders grew{' '}
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-slate-800">
-                      2 <ArrowRight className="h-3 w-3" /> 5
-                    </span>{' '}
-                    by FY 2022-23.
+                    ({allotmentFilings.length === 1
+                      ? formatDateDisplay(allotmentFilings[0].filedDate)
+                      : `${allotmentFilings.length} rounds`}).{' '}
                   </>
                 ) : (
-                  'No share allotment filings recorded.'
+                  'No share allotment filings recorded. '
                 )}
+                {arYears.length >= 2 ? (
+                  firstAr.shareholders !== lastAr.shareholders ? (
+                    <>
+                      Shareholders grew{' '}
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-slate-800">
+                        {firstAr.shareholders} <ArrowRight className="h-3 w-3" /> {lastAr.shareholders}
+                      </span>{' '}
+                      by FY {lastAr.fy}.
+                    </>
+                  ) : (
+                    <>Shareholders remained at {lastAr.shareholders} through FY {lastAr.fy}.</>
+                  )
+                ) : arYears.length === 1 ? (
+                  <>Annual Return reported {arYears[0].shareholders} shareholder(s) in FY {arYears[0].fy}.</>
+                ) : null}
               </div>
             </div>
           </div>

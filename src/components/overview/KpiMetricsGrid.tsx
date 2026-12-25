@@ -10,6 +10,7 @@ interface KpiMetricsGridProps {
 export function KpiMetricsGrid({ analysis, unitMode }: KpiMetricsGridProps) {
   const { kpis } = analysis;
   const revMultiple = kpis.revenueGrowthMultipleFromFirst;
+  const conflictLoan = analysis.loans.find((l) => l.status === 'chronology_conflict');
 
   return (
     <section aria-label="Key financial and compliance metrics" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
@@ -96,8 +97,8 @@ export function KpiMetricsGrid({ analysis, unitMode }: KpiMetricsGridProps) {
             kpis.debtHasConflict ? 'text-rose-700' : 'text-slate-500'
           }`}
         >
-          {kpis.debtHasConflict
-            ? 'Unverified: S1190 repayment predates S1102'
+          {kpis.debtHasConflict && conflictLoan
+            ? `Unverified: ${conflictLoan.repaidFiling?.id ?? 'Repayment'} predates ${conflictLoan.registeredFiling?.id ?? 'Registration'}`
             : kpis.debtStatusLabel}
         </div>
       </div>

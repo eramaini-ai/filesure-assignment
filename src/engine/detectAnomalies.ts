@@ -292,10 +292,10 @@ export function detectAnomalies(
             severity: 'critical',
             title: `Suspected unit mislabelling in FY ${curr.fy} (${curr.canonicalFiling.id})`,
             summary: `Reported as ${curr.canonicalFiling.rawRevenue} ${curr.canonicalFiling.unit} (${formatCurrency(curr.revenueInr, 'lakhs')} revenue, ${formatCurrency(curr.profitInr, 'lakhs')} profit), implying a ${formatPct(curr.yoyRevenuePct)} collapse from FY ${prev.fy} (${formatCurrency(prev.revenueInr, 'lakhs')}) before surging to ${formatCurrency(next?.revenueInr, 'lakhs')} in FY ${next?.fy}. Yet net profit margin (${curr.marginPct?.toFixed(2)}%) seamlessly tracks adjacent years.`,
-            handlingRule:
-              'Preserved the literal as-filed value (₹8.91 L) rather than silently altering financial statements, flagged FY 2023-24 prominently, and added a non-destructive "Preview if Crores" comparison toggle.',
-            impact:
-              'If verified as a unit typo ("lakhs" entered instead of "crores"), actual FY 2023-24 revenue is ₹8.91 Cr (₹891.00 L, +39.7% YoY) and profit is ₹77.00 L.',
+            handlingRule: `Preserved the literal as-filed value (${formatCurrency(curr.revenueInr, 'lakhs')}) rather than silently altering financial statements, flagged FY ${curr.fy} prominently, and added a non-destructive "Preview if Crores" comparison toggle.`,
+            impact: curr.suspectedUnitCorrected
+              ? `If verified as a unit typo ("lakhs" entered instead of "crores"), actual FY ${curr.fy} revenue is ${formatCurrency(curr.suspectedUnitCorrected.revenueInr, 'crores')} (${formatCurrency(curr.suspectedUnitCorrected.revenueInr, 'lakhs')}, ${formatPct(curr.suspectedUnitCorrected.yoyRevenuePct)} YoY) and profit is ${formatCurrency(curr.suspectedUnitCorrected.profitInr, 'lakhs')}.`
+              : `Verify whether FY ${curr.fy} experienced a true operational disruption or a reporting scale error.`,
             affectedFilingIds: [curr.canonicalFiling.id],
             affectedFys: [curr.fy],
           });
@@ -324,8 +324,8 @@ export function detectAnomalies(
           title: `Profit-to-loss reversal${outsideOct ? ' & shifted filing date' : ''} in FY ${curr.fy} (${curr.canonicalFiling.id})`,
           summary: `Revenue dipped ${formatPct(curr.yoyRevenuePct)} (${formatCurrency(prev.revenueInr, 'lakhs')} → ${formatCurrency(curr.revenueInr, 'lakhs')}) and profit swung from ${formatCurrency(prev.profitInr, 'lakhs')} to ${formatCurrency(curr.profitInr, 'lakhs')}. Filed on ${formatDateDisplay(curr.canonicalFiling.filedDate)}${outsideOct ? ' (outside the company’s typical late-October filing window, consistent with COVID-19 MCA deadline extensions or delayed AGM).' : '.'}`,
           handlingRule:
-            'Retained as a valid operational business downturn coinciding with pandemic disruption and new ₹1.20 Cr debt servicing.',
-          impact: 'Explains the temporary profitability dip prior to the FY 2021-22 recovery.',
+            'Retained as a valid operational business downturn / loss year.',
+          impact: 'Explains the temporary profitability dip in the multi-year financial trajectory.',
           affectedFilingIds: [curr.canonicalFiling.id],
           affectedFys: [curr.fy],
         });
@@ -334,33 +334,45 @@ export function detectAnomalies(
 
     // Missing Financial Years anomaly summary
     if (missingAccountsFys.length > 0) {
+      const eventsInMissingFys = canonicalRecords.filter((r) =>
+        missingAccountsFys.includes(r.effectiveFy),
+      );
+      const activityNote =
+        eventsInMissingFys.length > 0
+          ? ` despite corporate activity during that period (${eventsInMissingFys.map((e) => `${e.id}: ${e.form}`).join(', ')})`
+          : '';
       anomalies.push({
         id: 'anom-missing-accounts',
         category: 'human_verification',
         severity: 'warning',
         title: `Missing financial statements for ${missingAccountsFys.join(', ')}`,
-        summary: `No Accounts filings exist for FY ${missingAccountsFys.join(', ')} despite corporate activity during that period (director transition filings S1130 & S1131 occurred in Dec 2020).`,
+        summary: `No Accounts filings exist for FY ${missingAccountsFys.join(', ')}${activityNote}.`,
         handlingRule:
           'Left missing year slots strictly blank/null rather than interpolating revenue or profit; rendered an explicit data-gap marker on charts and timeline.',
-        impact: 'Multi-year growth continuity breaks across FY 2020-21. Verify whether AOC-4 was never filed, omitted from the extract, or delayed.',
-        affectedFilingIds: [],
+        impact: `Multi-year growth continuity breaks across FY ${missingAccountsFys.join(', ')}. Verify whether AOC-4 was never filed, omitted from the extract, or delayed.`,
+        affectedFilingIds: eventsInMissingFys.map((e) => e.id),
         affectedFys: missingAccountsFys,
       });
     }
 
     if (missingAnnualReturnFys.length > 0) {
+      const reportedArFys = financialYears.filter((f) => f.annualReturnFiling);
+      const firstAr = reportedArFys[0];
+      const lastAr = reportedArFys[reportedArFys.length - 1];
+      const shareholderTransition =
+        reportedArFys.length >= 2 && firstAr.shareholders !== lastAr.shareholders
+          ? `Exact timing of shareholder expansion from ${firstAr.shareholders} (FY ${firstAr.fy}) to ${lastAr.shareholders} (FY ${lastAr.fy}) and unfiled years' shareholding/board status cannot be confirmed from this extract.`
+          : 'Exact shareholder count changes during unfiled years cannot be confirmed from this extract.';
       anomalies.push({
         id: 'anom-missing-annual-returns',
         category: 'human_verification',
         severity: 'warning',
         title: `Annual Returns absent for ${missingAnnualReturnFys.length} of ${financialYears.length} financial years`,
-        summary: `Shareholder count is only reported in ${financialYears.length - missingAnnualReturnFys.length} Annual Returns (${financialYears.filter((f) => f.annualReturnFiling).map((f) => `FY ${f.fy}: ${f.shareholders}`).join(', ')}). Missing years: ${missingAnnualReturnFys.join(', ')}.`,
+        summary: `Shareholder count is only reported in ${reportedArFys.length} Annual Return(s) (${reportedArFys.map((f) => `FY ${f.fy}: ${f.shareholders}`).join(', ') || 'none'}). Missing years: ${missingAnnualReturnFys.join(', ')}.`,
         handlingRule:
           'Documented exact MGT-7 coverage gaps in the Compliance Matrix without estimating intermediate shareholder counts.',
-        impact: 'Exact timing of shareholder expansion from 2 to 5 (likely linked to Feb 2019 share allotment S1077) and post-2022-23 shareholding/board status cannot be confirmed from this extract.',
-        affectedFilingIds: financialYears
-          .filter((f) => f.annualReturnFiling)
-          .map((f) => f.annualReturnFiling!.id),
+        impact: shareholderTransition,
+        affectedFilingIds: reportedArFys.map((f) => f.annualReturnFiling!.id),
         affectedFys: missingAnnualReturnFys,
       });
     }
@@ -394,7 +406,7 @@ export function detectAnomalies(
         const repSeq = parseFilingIdSequence(entry.rep.id);
         const seqHint =
           regSeq !== null && repSeq !== null && repSeq > regSeq
-            ? ` Furthermore, filing ID ${entry.rep.id} sits sequentially between late-2022 (S1171) and late-2023 (S1204) filings, suggesting a possible year typo in the repayment date.`
+            ? ` Furthermore, filing ID ${entry.rep.id} has a higher sequence number than registration ${entry.reg.id}, suggesting a possible date/year typo in the repayment filing.`
             : '';
 
         loans.push({
@@ -414,7 +426,7 @@ export function detectAnomalies(
           summary: `${entry.rep.id} ("Loan repaid", filed ${formatDateDisplay(entry.rep.filedDate)}) predates ${entry.reg.id} ("Loan registered", filed ${formatDateDisplay(entry.reg.filedDate)}) by nearly 7 months.${seqHint}`,
           handlingRule:
             'Preserved both dates verbatim without guessing a corrected year; sorted timeline chronologically while flagging debt satisfaction status as "Unverified / Conflicting".',
-          impact: 'Lawyers and CAs cannot confirm whether the ₹1.20 Cr charge is satisfied or still active without inspecting MCA CHG-1 / CHG-4 charge certificates.',
+          impact: `Lawyers and CAs cannot confirm whether the ${formatCurrency(entry.amountInr, 'auto')} charge is satisfied or still active without inspecting MCA CHG-1 / CHG-4 charge certificates.`,
           affectedFilingIds: [entry.reg.id, entry.rep.id],
           affectedFys: Array.from(new Set([entry.rep.effectiveFy, entry.reg.effectiveFy])),
         });
@@ -462,7 +474,7 @@ export function detectAnomalies(
       category: 'data_error',
       severity: 'info',
       title: `Source filing array is not strictly chronological (${idBreaks.length} out-of-order entries)`,
-      summary: `Records ${idBreaks.join(', ')} appear later in the raw JSON array than later-dated filings (e.g., S1129 filed Jan 2021 precedes Dec 2020 director changes, and S1190 sits after Dec 2022).`,
+      summary: `Records ${idBreaks.slice(0, 6).join(', ')}${idBreaks.length > 6 ? ` (and ${idBreaks.length - 6} more)` : ''} appear later in the raw JSON array than later-dated filings.`,
       handlingRule:
         'Sorted all timelines deterministically by normalized ISO filing date (tie-broken by filing ID) while preserving original sourceIndex for auditability.',
       impact: 'Prevents chronological confusion on the company story timeline.',
